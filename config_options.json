@@ -73,15 +73,15 @@
     "Daybook pick, all three 15m agree"
   ],
   "live_limits": {
-    "max_price": 0.5,
+    "max_price": 10.0,
     "trades_per_day": 4,
-    "daily_budget": 100,
+    "daily_budget": 5000,
     "cut": "14:50",
     "note": "The bot's guard (rh-bot guard.py) enforces these ceilings. Raising one needs a code change there too."
   },
   "test_limits": {
-    "max_price": 2.0,
+    "max_price": 10.0,
     "trades_per_day": 10,
-    "daily_budget": 1000
+    "daily_budget": 10000
   }
 }
