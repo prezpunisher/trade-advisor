@@ -37,7 +37,8 @@
       "exit": {
         "target": null,
         "stop": 0.3,
-        "cut": "14:50"
+        "cut": "14:50",
+        "lock": null
       }
     },
     {
@@ -52,19 +53,21 @@
       "exit": {
         "target": null,
         "stop": 0.3,
-        "cut": "14:50"
+        "cut": "14:50",
+        "lock": null
       }
     },
     {
       "id": "A3",
-      "on": true,
+      "on": false,
       "name": "Daybook pick · all three 15m agree",
       "setup": "Daybook pick, all three 15m agree",
       "filters": {},
       "exit": {
         "target": null,
         "stop": 0.3,
-        "cut": "14:50"
+        "cut": "14:50",
+        "lock": null
       }
     }
   ],
@@ -94,8 +97,8 @@
   "test": {
     "slip": 0.01
   },
-  "version": 3,
+  "version": 4,
   "status": "live",
-  "updated": "2026-11-27",
-  "from_backtest": 2
+  "updated": "2026-12-06",
+  "from_backtest": 6
 }
