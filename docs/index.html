@@ -240,6 +240,7 @@ p.how { margin: -6px 0 12px; }
   <div id="mChart"></div><div class="legend" id="mLegend"></div><div style="margin-top:10px" id="mLink"></div>
 </div></div>
 <div id="tip"></div>
+<script src="ui.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const money = v => v == null ? "—" : (v >= 0 ? "+$" : "−$") + Math.abs(Math.round(v)).toLocaleString();
@@ -472,13 +473,18 @@ function tracking(t) {
   const ids = t.plans.map(p => p.id);
   if (!ids.includes(trkPlan)) trkPlan = ids[0];
   const out = new Set(t.no_trade || []);
-  const rows = t.rows.filter(r => "ret" in r && r.plan === trkPlan && !out.has(r.ticker)).slice().reverse().slice(0, 25);
-  $("#trackRows").innerHTML = `<div class="seg" id="trkSel" style="margin-top:14px"></div>` + (rows.length ? `<table class="trades"><tr><th>Day</th><th>Plan</th><th>Option</th><th class="wide">Bought</th><th class="wide">Sold</th><th class="r">Per $1,000</th></tr>` +
-    rows.map(r => `<tr><td>${day(r.date)}</td><td>#${r.plan}</td>
+  const rows = t.rows.filter(r => "ret" in r && r.plan === trkPlan && !out.has(r.ticker)).slice().reverse();
+  const trkRow = r => `<tr><td>${day(r.date)}</td><td>#${r.plan}</td>
       <td><button class="optlink" data-i="${t.rows.indexOf(r)}" title="See the option's real prices that day"><b>${esc(r.ticker)} ${r.dir === "CALLS" ? "call" : "put"}</b> 📈<small>${contract(r.symbol)} · gap ${r.gap > 0 ? "+" : ""}${r.gap}%</small></button></td>
       <td class="wide">${ampm(r.entry_time)} · $${r.entry.toFixed(2)}<small>${r.qty} contract${r.qty > 1 ? "s" : ""} = $${r.cost.toLocaleString()}</small></td>
       <td class="wide">${ampm(r.exit_time)} · $${r.exit.toFixed(2)}<small>${esc(why(r.why))}</small></td>
-      <td class="r ${tone(r.ret)}">${r.ret >= 0 ? "+" : ""}${Math.round(r.ret * 100)}%<small>${money(Math.round(r.ret * 1000))}</small></td></tr>`).join("") + `</table>` : `<div class="empty">No trades yet.</div>`);
+      <td class="r ${tone(r.ret)}">${r.ret >= 0 ? "+" : ""}${Math.round(r.ret * 100)}%<small>${money(Math.round(r.ret * 1000))}</small></td></tr>`;
+  $("#trackRows").innerHTML = `<div class="seg" id="trkSel" style="margin-top:14px"></div>` + UI.grouped("trk-" + trkPlan, rows, {
+    date: r => r.date,
+    summary: rs => UI.pnlSummary(rs, r => r.ret * 1000) + " total, at $1,000 a trade",
+    render: rs => `<table class="trades"><tr><th>Day</th><th>Plan</th><th>Option</th><th class="wide">Bought</th><th class="wide">Sold</th><th class="r">Per $1,000</th></tr>` + rs.map(trkRow).join("") + `</table>`,
+    empty: "No trades yet." });
+  UI.wire($("#trackRows"), "trk-" + trkPlan);
   seg($("#trkSel"), ids.map(i => [i, "#" + i]), trkPlan, k => { trkPlan = k; store.set("adv.trk", k); tracking(t); });
 }
 const barCache = {};
@@ -590,14 +596,19 @@ function small(l, t) {
   const live = t && t.small && t.small.n ? `<b>Since tracking started:</b> ${t.small.n} trades, ${per(t.small.avg)} a trade, ${pct(t.small.win)} won. ` : "";
   $("#smallNote").innerHTML = `${live}<b>2 years:</b> 8:45 trade ${per(s.morning.avg)} · later trade ${per(s.later.avg)} · 2025 ${per(s.by_year["2025"])} · 2026 ${per(s.by_year["2026"])} · without its best day ${per(a.avg_without_best_day)}.${s.no_trade && s.no_trade.length ? " Without " + s.no_trade.map(esc).join(", ") + "." : ""} No trading costs: cheap options cost the most to trade, so expect a little less.`;
   const recent = t && t.small && t.small.picks.length ? t.small.picks.map(p => ({ ...p, src: "bars" })) : [];
-  const rows = recent.concat(s.trades.map(p => ({ ...p, src: "hbars" }))).slice(0, 12);
+  const rows = recent.concat(s.trades.map(p => ({ ...p, src: "hbars" }))).sort((a, b) => b.date.localeCompare(a.date));
   window._small = rows;
-  $("#smallRows").innerHTML = `<table class="trades"><tr><th>Day</th><th>When</th><th>Option</th><th class="wide">Bought</th><th class="wide">Sold</th><th class="r">Per $1,000</th></tr>` +
-    rows.map((r, i) => `<tr><td>${day(r.date)}</td><td>${r.slot === "8:45" ? "8:45" : "Later"}<small>${esc(r.picked)}</small></td>
-      <td><button class="optlink" data-i="${i}" title="See the option's real prices that day"><b>${esc(r.ticker)} ${r.dir === "CALLS" ? "call" : "put"}</b> 📈<small>${contract(r.symbol)}</small></button></td>
+  const smRow = r => `<tr><td>${day(r.date)}</td><td>${r.slot === "8:45" ? "8:45" : "Later"}<small>${esc(r.picked)}</small></td>
+      <td><button class="optlink" data-i="${rows.indexOf(r)}" title="See the option's real prices that day"><b>${esc(r.ticker)} ${r.dir === "CALLS" ? "call" : "put"}</b> 📈<small>${contract(r.symbol)}</small></button></td>
       <td class="wide">${ampm(r.entry_time)} · $${r.entry.toFixed(2)}</td>
       <td class="wide">${ampm(r.exit_time)} · $${r.exit.toFixed(2)}<small>${esc(why(r.why))}</small></td>
-      <td class="r ${tone(r.ret)}">${r.ret >= 0 ? "+" : ""}${Math.round(r.ret * 100)}%<small>${money(Math.round(r.ret * 1000))}</small></td></tr>`).join("") + `</table>`;
+      <td class="r ${tone(r.ret)}">${r.ret >= 0 ? "+" : ""}${Math.round(r.ret * 100)}%<small>${money(Math.round(r.ret * 1000))}</small></td></tr>`;
+  $("#smallRows").innerHTML = UI.grouped("small", rows, {
+    date: r => r.date,
+    summary: rs => UI.pnlSummary(rs, r => r.ret * 1000) + " total, at $1,000 a trade",
+    render: rs => `<table class="trades"><tr><th>Day</th><th>When</th><th>Option</th><th class="wide">Bought</th><th class="wide">Sold</th><th class="r">Per $1,000</th></tr>` + rs.map(smRow).join("") + `</table>`,
+    empty: "No trades yet." });
+  UI.wire($("#smallRows"), "small");
 }
 const SMALL_PLAN = { plans: [{ id: "small", exit: { target: null, stop: 0.30, cut: "14:50", lock: null } }] };
 Promise.all([fetch("later.json", { cache: "no-store" }).then(r => r.json()), fetch("tracking.json", { cache: "no-store" }).then(r => r.json()).catch(() => null)])
