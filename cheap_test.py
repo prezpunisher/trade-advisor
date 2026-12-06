@@ -188,6 +188,51 @@ def summarize(rows):
     return out
 
 
+CBARS = A.HERE / "docs" / "cbars"     # 1-minute prices of every booked contract, for the Small account page's charts
+
+
+def save_cbars(day, sym, b):
+    """Adds one contract's 8:30-3:00 CT 1-minute bars to docs/cbars/<day>.json (same layout as tracker's docs/bars)."""
+    if b is None or b.empty:
+        return
+    f = CBARS / f"{day}.json"
+    try:
+        saved = json.loads(f.read_text())
+    except (FileNotFoundError, ValueError):
+        saved = {}
+    if sym in saved:
+        return
+    hm = b.index.strftime("%H:%M")
+    b = b[(hm >= "08:30") & (hm < "15:00")]
+    saved[sym] = {"t": list(b.index.strftime("%H:%M")), **{k: [round(float(v), 2) for v in b[c]] for k, c in
+                  (("o", "Open"), ("h", "High"), ("l", "Low"), ("c", "Close"))}, "v": [int(v) for v in b["Volume"]]}
+    CBARS.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(saved, separators=(",", ":")))
+
+
+def save_real_bars():
+    """Bars for the bot's real contracts (Daybook's docs/live_trades.json), every day each one was held."""
+    try:
+        trades = json.loads((A.DAYBOOK / "docs" / "live_trades.json").read_text()).get("trades", [])
+    except (FileNotFoundError, ValueError):
+        return
+    for t in trades:
+        try:
+            exp = date.fromisoformat(t["expiry"])
+            sym = f"{t['ticker']}{exp:%y%m%d}{'C' if t['type'] == 'CALL' else 'P'}{int(round(float(t['strike']) * 1000)):08d}"
+            d0 = date.fromisoformat(t["date"])
+            d1 = date.fromisoformat(t["sell_date"]) if t.get("sell_date") else d0
+            d = d0
+            while d <= d1 and d <= exp:
+                f = CBARS / f"{d}.json"
+                have = f.exists() and sym in json.loads(f.read_text())
+                if d.weekday() < 5 and not have:
+                    save_cbars(d, sym, H.option_bars(sym, d))
+                d += timedelta(days=1)
+        except Exception as ex:                                  # one bad row never stops the job
+            print("real bars:", t.get("ticker"), t.get("date"), type(ex).__name__, file=sys.stderr)
+
+
 def book(s, rows, skipped):
     got = cheap_contract(s["ticker"], s["day"], s["exp"], s["call"], s["spot"], s["at"])
     r = run_exit(got[2], s["at"], PLANS[s["plan"]]["exit"]) if got else None
@@ -196,6 +241,7 @@ def book(s, rows, skipped):
         return
     rows.append({"plan": s["plan"], "date": s["day"].isoformat(), "ticker": s["ticker"],
                  "dir": "CALLS" if s["call"] else "PUTS", "symbol": got[0], "stock": round(s["spot"], 2), **r})
+    save_cbars(s["day"].isoformat(), got[0], got[2])
 
 
 def test():
@@ -230,6 +276,7 @@ def track(saved):
             live["days"].append(d.isoformat())
             print(d, len(c["candidates"]), "candidates", file=sys.stderr)
         d += timedelta(days=1)
+    save_real_bars()
     live["summary"] = summarize(live["rows"])
     return live
 
