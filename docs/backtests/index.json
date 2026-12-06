@@ -1,6 +1,20 @@
 {
  "runs": [
   {
+   "id": 6,
+   "name": "#A3 off",
+   "created": "2026-12-06T05:03",
+   "can_go_live": true,
+   "bot": {
+    "n": 137,
+    "win": 0.372,
+    "avg": 5.82,
+    "total": 798.0,
+    "max_drawdown": 126.0,
+    "loss_streak": 8
+   }
+  },
+  {
    "id": 3,
    "name": "$0.50, 1 a day",
    "created": "2026-11-27T02:14",
