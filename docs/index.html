@@ -152,6 +152,14 @@ p.how { margin: -6px 0 12px; }
   .bar { grid-template-columns: 112px 1fr 58px; }
   .heat div { padding: 8px 2px; font-size: 12px; }
 }
+
+section.card[data-fold] > .head h2 { cursor: pointer; user-select: none; }
+section.card[data-fold] > .head h2::before { content: "▾"; display: inline-block; width: 1em; color: var(--text-muted); transition: transform .15s; }
+section.card[data-fold].shut > .head h2::before { transform: rotate(-90deg); }
+section.card[data-fold].shut > :not(.head) { display: none !important; }
+section.card[data-fold].shut > .head { margin-bottom: 0; }
+#plansCard section.card { box-shadow: none; border: 1px solid var(--border); margin: 10px 0 0; }
+h3.sub2 { font-size: 14px; margin: 18px 0 6px; color: var(--text-secondary); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -167,12 +175,16 @@ p.how { margin: -6px 0 12px; }
     </div>
   </header>
 
-  <div class="seg views" id="view"></div>
-
   <div id="v-better">
     <section class="card read"><b>How to read this:</b> every trade is <b>$1,000</b>. <b>+17%</b> means one trade made $170 on average.
       <b>Winners</b> = share of trades that made money. <b>Weeks up</b> = weeks where that week's trades added up to a gain. Hover anything for details.</section>
-    <section class="card" id="smallCard" hidden>
+    <section class="card" id="trackCard" data-fold="track" data-open="1" hidden>
+      <div class="head"><h2>Tracking on real prices</h2><span class="sub" id="trackSince"></span></div>
+      <div id="trackRows"></div>
+      <h3 class="sub2">The plans: definitions and totals since tracking started</h3>
+      <div id="track"></div>
+    </section>
+    <section class="card" id="smallCard" data-fold="small" data-open="1" hidden>
       <div class="head"><h2>Small account: 2 trades a day</h2><span class="sub">$2,000 at most · real option prices</span></div>
       <ol class="rules">
         <li><b>8:45 am · one gap and go.</b> Plan #2v's trade if there is one (with the daily trend, SPY moving with it, VIX 22 or under), otherwise the gap and go with the cheapest option.</li>
@@ -183,26 +195,24 @@ p.how { margin: -6px 0 12px; }
       <p class="how" id="smallNote" style="margin:10px 0 0"></p>
       <div id="smallRows"></div>
     </section>
+    <section class="card" id="plansCard" data-fold="plans">
+      <div class="head"><h2>Better plans</h2><span class="sub">from the search · estimated prices</span></div>
     <div class="seg" id="spanSel" hidden></div>
     <div id="plans"></div>
-    <section class="card" id="trackCard" hidden>
-      <div class="head"><h2>Tracking on real prices</h2><span class="sub" id="trackSince"></span></div>
-      <div id="track"></div>
-      <div id="trackRows"></div>
     </section>
-    <section class="card" id="histCard" hidden>
+    <section class="card" id="histCard" data-fold="hist" hidden>
       <div class="head"><h2>2-year test on real prices</h2><span class="sub" id="histSince"></span></div>
       <p class="how">The same tracked plans replayed on every trading day since Feb 2025, using the options' real 1-minute prices (from Massive). <b>Months up</b> = months where that month's trades added up to a gain. <b>Strongest / Weakest</b> = stocks with 15+ trades in the selected plan, real prices. Click a month to see its trades, and any trade to see its chart.</p>
       <div id="hist"></div>
       <div id="histMonths"></div>
       <div id="histRows"></div>
     </section>
-    <section class="card">
+    <section class="card" data-fold="ask">
       <div class="head"><h2>Your exit questions</h2><div class="seg" id="askSel"></div></div>
       <p class="how">Same trades, different exits. Read across: what one $1,000 trade made on average, how many won, the average and biggest win and loss.</p>
       <div id="asked"></div>
     </section>
-    <section class="card">
+    <section class="card" data-fold="ways">
       <div class="head"><h2>Ways to get in</h2><div class="seg" id="capSel"></div></div>
       <p class="how">Winning less than half the time can still pay when the average win is bigger than the average loss. Use the stop switch to see each way in with a loss limit (a gap can still go a little past the stop).</p>
       <div id="setups"></div>
@@ -210,30 +220,6 @@ p.how { margin: -6px 0 12px; }
     <footer id="foot2"></footer>
   </div>
 
-  <div id="v-picks" hidden>
-  <section class="card" id="hero"></section>
-
-  <section class="card">
-    <div class="head"><h2>Best way out</h2><div class="seg" data-for="exits"></div></div>
-    <div id="exits"></div>
-  </section>
-
-  <section class="card">
-    <div class="head"><h2>What helps · what hurts</h2><div class="seg" data-for="pats"></div></div>
-    <div id="pats"></div>
-  </section>
-
-  <section class="card">
-    <div class="head"><h2>Stocks</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div class="seg" id="tkGroup"></div><div class="seg" id="tkVerdict"></div>
-      </div>
-    </div>
-    <div id="tks"></div>
-  </section>
-
-  <footer id="foot"></footer>
-  </div>
 </main>
 <div id="modal" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <button class="x" aria-label="Close">×</button><h2 id="mTitle"></h2><div class="facts" id="mFacts"></div>
@@ -618,12 +604,6 @@ Promise.all([fetch("later.json", { cache: "no-store" }).then(r => r.json()), fet
     $("#smallRows").addEventListener("click", e => { const b = e.target.closest(".optlink"); if (!b) return; const r = window._small[+b.dataset.i]; showTrade(SMALL_PLAN, { ...r, plan: "small" }, r.src); });
   }).catch(() => {});
 
-let view = store.get("adv.view") || "better";
-seg($("#view"), [["better", "Better plans"], ["picks", "Your picks"]], view, k => {
-  view = k; store.set("adv.view", k);
-  $("#v-better").hidden = k !== "better"; $("#v-picks").hidden = k !== "picks";
-});
-$("#v-better").hidden = view !== "better"; $("#v-picks").hidden = view !== "picks";
 
 const explored = {};
 let span2 = store.get("adv.span") || "60d";
@@ -655,21 +635,15 @@ fetch("advisor.json", { cache: "no-store" }).then(r => r.json()).then(d => {
   $("#updated").textContent = "Updated " + up.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }) + " CT · suggestions only";
   const q = new URLSearchParams({ title: "Refresh advisor", body: "Submit to rerun the Advisor now. Results show up in about 10 minutes." });
   $("#refresh").href = "https://github.com/prezpunisher/trade-advisor/issues/new?" + q;
-  hero(d);
-  let ex = store.get("adv.ex") || "real", pa = store.get("adv.pa") || "real";
-  const src = [["real", "Real picks"], ["est", "60-day estimate"]];
-  seg(document.querySelector('[data-for="exits"]'), src, ex, k => { store.set("adv.ex", k); exits(d, k); });
-  seg(document.querySelector('[data-for="pats"]'), src, pa, k => { store.set("adv.pa", k); pats(d, k); });
-  exits(d, ex); pats(d, pa);
-  seg($("#tkGroup"), [["mine", "Your stocks"], ["new", "New ideas"]], tkG, k => { tkG = k; store.set("adv.tkG", k); tickers(d); });
-  seg($("#tkVerdict"), [["all", "All"], ["Trade", "Trade"], ["Watch", "Watch"], ["Skip", "Skip"]], tkV, k => { tkV = k; store.set("adv.tkV", k); tickers(d); });
-  tickers(d);
-  $("#foot").innerHTML = `<b>Real picks</b>: ${d.real.picks} Daybook picks and 15m signals on real option prices, ${span(d.real.days)}.
-    <b>60-day estimate</b>: ${d.est.signals.toLocaleString()} 15m signals on ${d.est.names} stocks, ${span(d.est.days)}, option prices modeled from stock moves, no trading costs.
-    Plans are picked on older days and checked on newer days they never saw.
-    ${d.no_trade.length ? "Left out (your no-trade list): " + d.no_trade.map(esc).join(", ") + "." : ""}
-    Nothing here changes Daybook or places trades.`;
 }).catch(() => { $("#updated").textContent = "Couldn't load the latest results."; });
+
+// fold any card with data-fold by clicking its title; open/closed is remembered in this browser
+document.querySelectorAll("section.card[data-fold]").forEach(c => {
+  const k = "adv.fold." + c.dataset.fold, saved = store.get(k);
+  const open = saved == null ? c.dataset.open === "1" : saved === "open";
+  c.classList.toggle("shut", !open);
+  c.querySelector(".head h2").addEventListener("click", () => { c.classList.toggle("shut"); store.set(k, c.classList.contains("shut") ? "shut" : "open"); });
+});
 </script>
 </body>
 </html>
