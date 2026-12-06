@@ -58,13 +58,15 @@ jobs:
         run: |
           git config user.name "config-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/backtests strategy.json docs/cheap.json
+          git add docs/backtests strategy.json docs/cheap.json docs/cbars
           git diff --cached --quiet || git commit -q -m "config: issue #${{ github.event.issue.number }}"
-          for i in 1 2 3; do
-            git pull --rebase -q && git push -q && break
+          for i in 1 2 3 4 5; do
+            git pull --rebase --autostash -q && git push -q && exit 0
             git rebase --abort 2>/dev/null || true
-            sleep 10
+            sleep 15
           done
+          echo "::error::Could not save the results to the repo after 5 tries"
+          exit 1
       - name: Reply and close the issue
         if: always()
         env:
