@@ -1,6 +1,20 @@
 {
  "runs": [
   {
+   "id": 10,
+   "name": "$1K per trade, up to 5 a day",
+   "created": "2026-12-07T01:34",
+   "can_go_live": true,
+   "bot": {
+    "n": 331,
+    "win": 0.471,
+    "avg": 43.63,
+    "total": 14440.0,
+    "max_drawdown": 4182.0,
+    "loss_streak": 10
+   }
+  },
+  {
    "id": 9,
    "name": "$1K per option, up to 3 a day",
    "created": "2026-12-06T18:02",
