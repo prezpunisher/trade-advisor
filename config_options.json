@@ -74,7 +74,7 @@
   ],
   "live_limits": {
     "max_price": 10.0,
-    "trades_per_day": 4,
+    "trades_per_day": 5,
     "daily_budget": 5000,
     "cut": "14:50",
     "note": "The bot's guard (rh-bot guard.py) enforces these ceilings. Raising one needs a code change there too."
