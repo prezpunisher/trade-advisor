@@ -210,6 +210,48 @@ def save_cbars(day, sym, b):
     f.write_text(json.dumps(saved, separators=(",", ":")))
 
 
+def save_tracked_bars(paper_rows=()):
+    """Bars for every contract the Daybook v2 Calendar tab can chart: this file's paper rows, Daybook's scored
+    watchlist picks, Research's 15m signals and the Portfolios trades. A contract Massive has no trades for is
+    saved empty, so it isn't asked for again (the chart then says no prices were saved)."""
+    want = {(r["date"], r["symbol"]) for r in paper_rows if r.get("symbol")}
+    def read(name):
+        try:
+            return json.loads((A.DAYBOOK / "docs" / name).read_text())
+        except (FileNotFoundError, ValueError):
+            return {}
+    for run in read("status.json").get("runs", []):
+        for x in run.get("scorecard") or []:
+            if x.get("symbol"):
+                want.add((run["time"][:10], x["symbol"]))
+    for x in read("research.json").get("shadow", []):
+        if x.get("symbol") and x.get("date"):
+            want.add((x["date"], x["symbol"]))
+    for acct in read("portfolio.json").get("modes", {}).get("forward", {}).get("accounts", {}).values():
+        for t in (acct.get("3|20|proxy") or {}).get("trades", []):
+            parts = t.get("id", "").split(":")
+            if len(parts) == 3:
+                want.add((parts[1], parts[2]))
+    have = {}
+    for f in list(CBARS.glob("*.json")) + list((A.HERE / "docs" / "bars").glob("*.json")):
+        try:
+            have.setdefault(f.stem, set()).update(json.loads(f.read_text()))
+        except ValueError:
+            pass
+    missing = sorted(p for p in want if p[1] not in have.get(p[0], ()) and p[0] <= date.today().isoformat())
+    print(f"tracked bars: {len(want)} contracts, {len(missing)} missing", file=sys.stderr)
+    for day, sym in missing:
+        b = H.option_bars(sym, day)
+        if b is None or b.empty:
+            f = CBARS / f"{day}.json"
+            saved = json.loads(f.read_text()) if f.exists() else {}
+            saved.setdefault(sym, {"t": [], "o": [], "h": [], "l": [], "c": [], "v": []})
+            CBARS.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(saved, separators=(",", ":")))
+        else:
+            save_cbars(day, sym, b)
+
+
 def save_real_bars():
     """Bars for the bot's real contracts (Daybook's docs/live_trades.json), every day each one was held."""
     try:
@@ -277,6 +319,7 @@ def track(saved):
             print(d, len(c["candidates"]), "candidates", file=sys.stderr)
         d += timedelta(days=1)
     save_real_bars()
+    save_tracked_bars(live["rows"])
     live["summary"] = summarize(live["rows"])
     return live
 
