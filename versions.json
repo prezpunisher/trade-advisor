@@ -1,8 +1,25 @@
 {
   "note": "Rules versions of the small-account bot (strategy.json) and the first trading day each one ran. config_jobs.py adds a line on every Make live. ledger.py tags each real trade with the version it ran under.",
   "versions": [
-    {"v": 1, "from": "2026-11-23", "summary": "#2v, #5, All 3 · contracts $0.25 or less · up to 4 a day · $100 a day"},
-    {"v": 3, "from": "2026-11-27", "summary": "#2v, #5, All 3 · contracts $0.25 or less · up to 4 a day · $100 a day (v2, $0.50 one a day, was replaced the same evening)"},
-    {"v": 5, "from": "2026-12-07", "summary": "#2v, #5 (All 3 off) · contracts $10 or less · up to 5 a day · $5,000 a day (backtest #10; v4 was replaced the same evening)"}
+    {
+      "v": 1,
+      "from": "2026-11-23",
+      "summary": "#2v, #5, All 3 \u00b7 contracts $0.25 or less \u00b7 up to 4 a day \u00b7 $100 a day"
+    },
+    {
+      "v": 3,
+      "from": "2026-11-27",
+      "summary": "#2v, #5, All 3 \u00b7 contracts $0.25 or less \u00b7 up to 4 a day \u00b7 $100 a day (v2, $0.50 one a day, was replaced the same evening)"
+    },
+    {
+      "v": 5,
+      "from": "2026-12-07",
+      "summary": "#2v, #5 (All 3 off) \u00b7 contracts $10 or less \u00b7 up to 5 a day \u00b7 $5,000 a day (backtest #10; v4 was replaced the same evening)"
+    },
+    {
+      "v": 6,
+      "from": "2026-12-09",
+      "summary": "#2v, #5 (All 3 off) \u00b7 contracts $10 or less \u00b7 $1,000 a trade in whole contracts \u00b7 up to 5 a day \u00b7 $5,000 a day"
+    }
   ]
 }

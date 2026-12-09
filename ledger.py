@@ -5,8 +5,9 @@
   paper     cheap.json "live"     the 8:45 signal job (small_signals.py), booked on real option prices
   live      Daybook live_trades   what the bot really bought in Robinhood
 
-A signal's id is date|plan|ticker|direction. Each version is sized by compare.json (backtest and paper: whole contracts
-that fit the dollar amount, at least 1; live: what was bought). Every signal lists why the versions differ: a signal
+A signal's id is date|plan|ticker|direction. Backtest and paper are booked at the rules' per-trade amount (whole
+contracts at the ask, strategy.json account.trade_dollars) and re-sized here if compare.json says otherwise; live is
+what was really bought. Every signal lists why the versions differ: a signal
 only one finder saw, no contract cheap enough, over the daily limit, trading paused, older rules live that day,
 a different contract, or a different fill or exit.
 
@@ -43,12 +44,12 @@ def version_on(day, versions):
 
 
 def sized(r, dollars):
-    """A 1-contract row scaled to whole contracts that fit `dollars` (at least 1)."""
-    per = r["cost"] or round(r["entry"] * 100)
-    qty = max(1, int(dollars // per)) if per else 1
-    return {"symbol": r["symbol"], "entry": r["entry"], "entry_time": r["entry_time"], "exit": r["exit"], "exit_time": r["exit_time"],
-            "why": r["why"], "ret": r["ret"], "qty": qty, "cost": round(per * qty, 2), "pnl": round(r["pnl"] * qty, 2),
-            "high": r.get("high"), "low": r.get("low"), "signal_time": r.get("signal_time"), "bot": bool(r.get("bot")), "v": r.get("v")}
+    """A booked row re-sized to `dollars` a trade (whole contracts at the ask, same as cheap_test.size)."""
+    import cheap_test as C
+    x = C.size(r, dollars) or C.size(r, max(dollars, r["entry"] * 100))     # one contract always fits the cap
+    return {"symbol": x["symbol"], "entry": x["entry"], "entry_time": x["entry_time"], "exit": x["exit"], "exit_time": x["exit_time"],
+            "why": x["why"], "ret": x["ret"], "qty": x["qty"], "cost": x["cost"], "pnl": x["pnl"],
+            "high": x.get("high"), "low": x.get("low"), "signal_time": x.get("signal_time"), "bot": bool(r.get("bot")), "v": r.get("v")}
 
 
 def build():

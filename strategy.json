@@ -2,7 +2,7 @@
   "account": {
     "max_price": 10.0,
     "min_price": 0.05,
-    "contracts": 1,
+    "trade_dollars": 1000,
     "trades_per_day": 5,
     "daily_budget": 5000
   },
@@ -97,8 +97,8 @@
   "test": {
     "slip": 0.01
   },
-  "version": 5,
+  "version": 6,
   "status": "live",
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "from_backtest": 10
 }

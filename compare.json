@@ -1,5 +1,5 @@
 {
-  "note": "How much each version of the bot's trades is sized at in Daybook's comparison (ledger.py). Backtest and paper are booked at 1 contract and scaled to these amounts: whole contracts that fit (at least 1). Live is always what was really bought. Change a number and the next daily run uses it.",
+  "note": "How much each version of the bot's trades is sized at in Daybook's comparison (ledger.py). Backtest and paper are booked at the rules' $1,000 a trade (whole contracts at the ask) and re-sized here if you set a different amount. Live is always what was really bought. Change a number and the next daily run uses it.",
   "backtest_dollars": 1000,
   "paper_dollars": 1000,
   "live_started": "2026-11-25",

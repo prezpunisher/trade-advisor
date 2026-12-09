@@ -5,7 +5,8 @@ Replays three plans on REAL 1-minute option prices from Massive, but instead of 
 it buys the nearest-to-the-money contract of the same weekly expiry and side whose first price at the entry time is
 $0.50 or less (and at least $0.05). One contract per trade, so results are in real dollars.
 
-  Contracts: $0.25 or less (since 2026-11-22; was $0.50). The bot: up to 4 trades a day, one per ticker, $100 a day.
+  Sizing (since rules v6, 2026-12-09): each trade buys as many whole contracts as fit in account.trade_dollars ($1,000);
+  contracts cost up to account.max_price ($10) each. The bot: up to 5 trades a day, one per ticker, $5,000 a day.
 
   #2v  Gap and go + with daily trend + SPY moving with it + VIX 22 or under -> hold to 2:50, stop -30%   (history.py signals)
   #5   Gap and go + wrong side of 15m EMA50 + SPY moving against           -> hold to 2:50, stop -30%   (history.py signals)
@@ -34,6 +35,7 @@ import strategy as ST
 CFG = ST.load()                  # strategy.json (STRATEGY_FILE=... for a draft)
 MAX_PRICE, MIN_PRICE = CFG["account"]["max_price"], CFG["account"]["min_price"]
 BOT_PER_DAY, BOT_BUDGET = CFG["account"]["trades_per_day"], CFG["account"]["daily_budget"]
+TRADE_DOLLARS = CFG["account"].get("trade_dollars", 1000)   # each trade buys as many whole contracts as fit in this
 SLIP = CFG["test"]["slip"]
 LATE_MIN = 5                     # the contract must trade within 5 minutes of the signal
 OUT = Path(__import__("os").environ.get("CHEAP_OUT", A.HERE / "docs" / "cheap.json"))
@@ -107,6 +109,17 @@ def run_exit(b, at, ex):
         return None
     entry, exitp = r["entry"] + SLIP, max(r["exit"] - SLIP, 0)
     return {**r, "qty": 1, "cost": round(entry * 100), "pnl": round((exitp - entry) * 100, 2), "ret": round(exitp / entry - 1, 4)}
+
+
+def size(r, dollars=None):
+    """A 1-contract result as whole contracts that fit the per-trade amount (None if one contract costs more)."""
+    dollars = dollars or TRADE_DOLLARS
+    unit, unit_pnl = r.get("unit_cost") or r["cost"] / (r.get("qty") or 1), r.get("unit_pnl", r["pnl"] / (r.get("qty") or 1))
+    ask = round(r["entry"] * 100, 2) if r.get("entry") is not None else unit      # "entry" is the ask, before the spread cost
+    qty = int(dollars // ask) if ask else 0
+    if qty < 1:
+        return None
+    return {**r, "qty": qty, "unit_cost": unit, "unit_pnl": unit_pnl, "cost": round(unit * qty), "pnl": round(unit_pnl * qty, 2)}
 
 
 def gap_signals():
@@ -191,7 +204,7 @@ def bot_rows(rows):
 def summarize(rows):
     out = [{"id": pid, "name": p["name"], "exit": p["exit"], **stats(sorted((x for x in rows if x["plan"] == pid),
             key=lambda x: (x["date"], x["entry_time"])))} for pid, p in PLANS.items()]
-    out.append({"id": "bot", "name": f"The bot: up to {BOT_PER_DAY} trades a day, ${BOT_BUDGET} at most, #2v then #5 then all-3", **stats(bot_rows(rows))})
+    out.append({"id": "bot", "name": f"The bot: up to {BOT_PER_DAY} trades a day, ${TRADE_DOLLARS:,} a trade, ${BOT_BUDGET:,} a day, in plan order", **stats(bot_rows(rows))})
     return out
 
 
@@ -294,6 +307,10 @@ def book(s, rows, skipped, why=None):
     WHY["v"] = ""
     got = cheap_contract(s["ticker"], s["day"], s["exp"], s["call"], s["spot"], s["at"])
     r = run_exit(got[2], s["at"], PLANS[s["plan"]]["exit"]) if got else None
+    if r:
+        r = size(r)
+        if not r:
+            WHY["v"] = f"one contract costs more than the ${TRADE_DOLLARS:,} per trade"
     if not r:
         skipped[s["plan"]] = skipped.get(s["plan"], 0) + 1
         if why is not None:
@@ -384,7 +401,7 @@ def main():
         saved["live"] = track(saved)
     if "forward" in sys.argv[1:]:
         saved["forward"] = forward(saved)
-    saved.update({"updated": datetime.now().isoformat(timespec="minutes"), "max_price": MAX_PRICE, "slip": SLIP,
+    saved.update({"updated": datetime.now().isoformat(timespec="minutes"), "max_price": MAX_PRICE, "slip": SLIP, "trade_dollars": TRADE_DOLLARS,
                   "bot_per_day": BOT_PER_DAY, "bot_budget": BOT_BUDGET,
                   "plans": [{"id": k, "name": v["name"], "exit": v["exit"]} for k, v in PLANS.items()]})
     for k in ("summary", "rows"):

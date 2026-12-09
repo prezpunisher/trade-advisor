@@ -49,8 +49,7 @@ def validate(cfg, live):
     number(acc.get("min_price"), 0.01, 1.0, "account.min_price", e)
     number(acc.get("trades_per_day"), 1, lim["trades_per_day"], "account.trades_per_day", e)
     number(acc.get("daily_budget"), 10, lim["daily_budget"], "account.daily_budget", e)
-    if acc.get("contracts") != 1:
-        e.append("`account.contracts` must be 1 (the guard allows 1 contract per order)")
+    number(acc.get("trade_dollars"), 10, lim["trade_dollars"], "account.trade_dollars", e)
     number((cfg.get("test") or {}).get("slip"), 0, 0.10, "test.slip", e)
     plans = cfg.get("plans")
     if not isinstance(plans, list) or not plans:
