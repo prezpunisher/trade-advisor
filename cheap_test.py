@@ -161,6 +161,7 @@ def all3_signals():
 
 
 TRACK_FROM = date(2026, 11, 23)       # paper tracking starts the bot's first day
+FORWARD_FROM = H.TEST_TO + timedelta(days=1)   # the backtest carries on the day after the 2-year test ends (Nov 14)
 ORDER = list(PLANS)
 
 
@@ -364,14 +365,15 @@ def track(saved):
 
 def forward(saved):
     """The backtest, run forward: history.py's own signal finder on Massive's stock candles, each finished trading day
-    since TRACK_FROM, booked exactly like the 2-year test. Paper (small_signals.py's 8:45 signals) and the bot's real
+    since FORWARD_FROM (the day after the 2-year test ends), booked exactly like the 2-year test. Paper (small_signals.py's 8:45 signals) and the bot's real
     trades cover the same days, so the three can be compared signal by signal (ledger.py)."""
     import os
     import scanner as S
     now = datetime.now(S.CT)
     last = now.date() if now.strftime("%H:%M") >= "15:10" else now.date() - timedelta(days=1)
-    fw = {"started": TRACK_FROM.isoformat(), "rows": [], "days": [], "skipped": {}, "skipped_list": [], "v": CFG.get("version")}
-    if "rebook" not in sys.argv[1:] and (saved.get("forward") or {}).get("v") == CFG.get("version"):
+    fw = {"started": FORWARD_FROM.isoformat(), "rows": [], "days": [], "skipped": {}, "skipped_list": [], "v": CFG.get("version")}
+    old = saved.get("forward") or {}
+    if "rebook" not in sys.argv[1:] and old.get("v") == CFG.get("version") and old.get("started") == FORWARD_FROM.isoformat():
         fw = saved["forward"]                                   # same rules: only new days are booked
     fw.setdefault("skipped_list", [])
     done = set(fw["days"])
@@ -380,10 +382,10 @@ def forward(saved):
     H.TEST_TO = last                                            # history.py stops at its frozen date otherwise
     os.environ["CHEAP_FETCH"] = "1"                              # the newest candles come from Massive
     skip = H.no_trade()
-    sigs = [s for s in gap_signals() if s["ticker"] not in skip and TRACK_FROM <= s["day"] <= last and s["day"].isoformat() not in done]
+    sigs = [s for s in gap_signals() if s["ticker"] not in skip and FORWARD_FROM <= s["day"] <= last and s["day"].isoformat() not in done]
     for s in sorted(sigs, key=lambda s: (s["day"], s["at"])):
         book(s, fw["rows"], fw["skipped"], fw["skipped_list"])
-    d = TRACK_FROM
+    d = FORWARD_FROM
     while d <= last:
         if d.weekday() < 5 and d.isoformat() not in done:
             fw["days"].append(d.isoformat())

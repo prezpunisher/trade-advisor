@@ -68,6 +68,8 @@ def build():
         return sig.setdefault(k, {"id": k, "date": d, "plan": plan, "ticker": ticker, "dir": dr, "backtest": None, "paper": None, "live": None,
                                   "skipped": {}, "reasons": []})
 
+    fw = {**fw, "rows": [r for r in fw["rows"] if r["date"] >= start], "skipped_list": [x for x in fw.get("skipped_list", []) if x["date"] >= start],
+          "days": [d for d in fw.get("days", []) if d >= start]}          # compared from paper's first day
     for r in fw["rows"]:
         slot(r["date"], r["plan"], r["ticker"], r["dir"])["backtest"] = sized(r, cfg.get("backtest_dollars", 1000))
     for r in pp["rows"]:
