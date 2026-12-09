@@ -58,7 +58,7 @@ jobs:
         run: |
           git config user.name "config-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/backtests strategy.json docs/cheap.json docs/cbars
+          git add docs/backtests strategy.json versions.json docs/cheap.json docs/cbars
           git diff --cached --quiet || git commit -q -m "config: issue #${{ github.event.issue.number }}"
           for i in 1 2 3 4 5; do
             git pull --rebase --autostash -q && git push -q && exit 0

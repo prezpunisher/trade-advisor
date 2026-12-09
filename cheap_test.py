@@ -49,6 +49,9 @@ def first_price(sym, day, at):
     return float(after["Open"].iloc[0]), b
 
 
+WHY = {"v": ""}                 # why the last cheap_contract() call found nothing (shown with each skipped signal)
+
+
 def cheap_contract(t, day, exp, call, spot, at):
     """Nearest-to-the-money strike (at or out of the money) priced MIN..MAX at entry. Prices fall as strikes move
     out of the money, so a binary search finds it in a few requests."""
@@ -56,6 +59,7 @@ def cheap_contract(t, day, exp, call, spot, at):
     side = "call" if call else "put"
     mine = [c for c in listed or [] if c.get("contract_type") == side]
     if not mine:
+        WHY["v"] = "no listed contracts that week"
         return None
     e = max(c["expiration_date"] for c in mine)
     mine = [c for c in mine if c["expiration_date"] == e and ((c["strike_price"] >= spot) if call else (c["strike_price"] <= spot))]
@@ -71,6 +75,7 @@ def cheap_contract(t, day, exp, call, spot, at):
 
     lo, hi = 0, len(mine) - 1
     if hi < 0:
+        WHY["v"] = "no contracts at or out of the money"
         return None
     # find the first index whose price is <= MAX (ignoring strikes that didn't trade: step outward past them)
     best = None
@@ -87,9 +92,11 @@ def cheap_contract(t, day, exp, call, spot, at):
         else:
             lo = j + 1
     if best is None:
+        WHY["v"] = f"no contract at ${MAX_PRICE:.2f} or less traded within {LATE_MIN} minutes of the signal"
         return None
     p, sym, b = px(best)
     if p < MIN_PRICE:
+        WHY["v"] = f"cheapest contract under the ${MIN_PRICE:.2f} minimum"
         return None
     return sym, p, b
 
@@ -232,8 +239,15 @@ def save_tracked_bars(paper_rows=()):
             parts = t.get("id", "").split(":")
             if len(parts) == 3:
                 want.add((parts[1], parts[2]))
+    for f in (A.HERE / "docs" / "backtests").glob("*.json"):              # every saved backtest's trades
+        try:
+            for r in json.loads(f.read_text()).get("rows", []):
+                if r.get("symbol") and r.get("date"):
+                    want.add((r["date"], r["symbol"]))
+        except ValueError:
+            pass
     have = {}
-    for f in list(CBARS.glob("*.json")) + list((A.HERE / "docs" / "bars").glob("*.json")):
+    for f in [*CBARS.glob("*.json"), *(A.HERE / "docs" / "bars").glob("*.json"), *(A.HERE / "docs" / "hbars").glob("*.json")]:
         try:
             have.setdefault(f.stem, set()).update(json.loads(f.read_text()))
         except ValueError:
@@ -275,14 +289,19 @@ def save_real_bars():
             print("real bars:", t.get("ticker"), t.get("date"), type(ex).__name__, file=sys.stderr)
 
 
-def book(s, rows, skipped):
+def book(s, rows, skipped, why=None):
+    """Books one signal at 1 contract. Each row and each skipped signal carries the rules version ("v")."""
+    WHY["v"] = ""
     got = cheap_contract(s["ticker"], s["day"], s["exp"], s["call"], s["spot"], s["at"])
     r = run_exit(got[2], s["at"], PLANS[s["plan"]]["exit"]) if got else None
     if not r:
         skipped[s["plan"]] = skipped.get(s["plan"], 0) + 1
+        if why is not None:
+            why.append({"plan": s["plan"], "date": s["day"].isoformat(), "ticker": s["ticker"], "dir": "CALLS" if s["call"] else "PUTS",
+                        "signal_time": f"{s['at']:%H:%M}", "why": WHY["v"] or "no prices to exit on", "v": CFG.get("version")})
         return
-    rows.append({"plan": s["plan"], "date": s["day"].isoformat(), "ticker": s["ticker"],
-                 "dir": "CALLS" if s["call"] else "PUTS", "symbol": got[0], "stock": round(s["spot"], 2), **r})
+    rows.append({"plan": s["plan"], "date": s["day"].isoformat(), "ticker": s["ticker"], "dir": "CALLS" if s["call"] else "PUTS",
+                 "symbol": got[0], "stock": round(s["spot"], 2), "signal_time": f"{s['at']:%H:%M}", "v": CFG.get("version"), **r})
     save_cbars(s["day"].isoformat(), got[0], got[2])
 
 
@@ -301,7 +320,9 @@ def track(saved):
     """Paper-book each finished trading day since TRACK_FROM with today's live rules (small_signals.py)."""
     import small_signals as SS
     import scanner as S
-    live = saved.get("live") or {"started": TRACK_FROM.isoformat(), "rows": [], "days": [], "skipped": {}}
+    fresh = {"started": TRACK_FROM.isoformat(), "rows": [], "days": [], "skipped": {}, "skipped_list": [], "v": CFG.get("version")}
+    live = fresh if "rebook" in sys.argv[1:] else (saved.get("live") or fresh)
+    live.setdefault("skipped_list", [])
     done = set(live["days"])
     now = datetime.now(S.CT)
     last = now.date() if now.strftime("%H:%M") >= "15:10" else now.date() - timedelta(days=1)
@@ -314,7 +335,7 @@ def track(saved):
                 at = pd.Timestamp(datetime(d.year, d.month, d.day, h, m), tz=S.CT)
                 book({"ticker": k["ticker"], "day": d, "call": k["direction"] == "CALLS", "spot": float(k["stock"]),
                       "at": at, "exp": date.fromisoformat(c["weekly_expiry"]), "plan": k["plan"]},
-                     live["rows"], live["skipped"])
+                     live["rows"], live["skipped"], live["skipped_list"])
             live["days"].append(d.isoformat())
             print(d, len(c["candidates"]), "candidates", file=sys.stderr)
         d += timedelta(days=1)
@@ -324,12 +345,45 @@ def track(saved):
     return live
 
 
+def forward(saved):
+    """The backtest, run forward: history.py's own signal finder on Massive's stock candles, each finished trading day
+    since TRACK_FROM, booked exactly like the 2-year test. Paper (small_signals.py's 8:45 signals) and the bot's real
+    trades cover the same days, so the three can be compared signal by signal (ledger.py)."""
+    import os
+    import scanner as S
+    now = datetime.now(S.CT)
+    last = now.date() if now.strftime("%H:%M") >= "15:10" else now.date() - timedelta(days=1)
+    fw = {"started": TRACK_FROM.isoformat(), "rows": [], "days": [], "skipped": {}, "skipped_list": [], "v": CFG.get("version")}
+    if "rebook" not in sys.argv[1:] and (saved.get("forward") or {}).get("v") == CFG.get("version"):
+        fw = saved["forward"]                                   # same rules: only new days are booked
+    fw.setdefault("skipped_list", [])
+    done = set(fw["days"])
+    if last.isoformat() in done:
+        return fw
+    H.TEST_TO = last                                            # history.py stops at its frozen date otherwise
+    os.environ["CHEAP_FETCH"] = "1"                              # the newest candles come from Massive
+    skip = H.no_trade()
+    sigs = [s for s in gap_signals() if s["ticker"] not in skip and TRACK_FROM <= s["day"] <= last and s["day"].isoformat() not in done]
+    for s in sorted(sigs, key=lambda s: (s["day"], s["at"])):
+        book(s, fw["rows"], fw["skipped"], fw["skipped_list"])
+    d = TRACK_FROM
+    while d <= last:
+        if d.weekday() < 5 and d.isoformat() not in done:
+            fw["days"].append(d.isoformat())
+        d += timedelta(days=1)
+    fw["rows"].sort(key=lambda x: (x["date"], x["entry_time"]))
+    fw["summary"] = summarize(fw["rows"])
+    return fw
+
+
 def main():
     saved = json.loads(OUT.read_text()) if OUT.exists() else {}
     if "test" in sys.argv[1:] or "test" not in saved:
         saved["test"] = test()
     if "track" in sys.argv[1:]:
         saved["live"] = track(saved)
+    if "forward" in sys.argv[1:]:
+        saved["forward"] = forward(saved)
     saved.update({"updated": datetime.now().isoformat(timespec="minutes"), "max_price": MAX_PRICE, "slip": SLIP,
                   "bot_per_day": BOT_PER_DAY, "bot_budget": BOT_BUDGET,
                   "plans": [{"id": k, "name": v["name"], "exit": v["exit"]} for k, v in PLANS.items()]})

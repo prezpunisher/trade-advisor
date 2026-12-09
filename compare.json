@@ -1,0 +1,7 @@
+{
+  "note": "How much each version of the bot's trades is sized at in Daybook's comparison (ledger.py). Backtest and paper are booked at 1 contract and scaled to these amounts: whole contracts that fit (at least 1). Live is always what was really bought. Change a number and the next daily run uses it.",
+  "backtest_dollars": 1000,
+  "paper_dollars": 1000,
+  "live_started": "2026-11-25",
+  "paused": [{"from": "2026-12-08", "to": null, "why": "Trading paused until the account is funded (watch-only alerts)"}]
+}

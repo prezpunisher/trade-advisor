@@ -15,7 +15,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -176,6 +176,18 @@ def make_live(n):
     cfg.update({"version": int(cur.get("version", 0)) + 1, "status": "live",
                 "updated": datetime.now().strftime("%Y-%m-%d"), "from_backtest": n})
     (HERE / "strategy.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+    # rules history for ledger.py: the next trading day (8:46 run) is the first this version trades
+    vf = HERE / "versions.json"
+    vh = json.loads(vf.read_text()) if vf.exists() else {"versions": []}
+    nxt = date.today() + timedelta(days=1)
+    while nxt.weekday() >= 5:
+        nxt += timedelta(days=1)
+    a = cfg.get("account", {})
+    on = [p["id"] for p in cfg.get("plans", []) if p.get("on", True)]
+    vh["versions"] = [x for x in vh["versions"] if x["from"] < nxt.isoformat()] + [{"v": cfg["version"], "from": nxt.isoformat(),
+        "summary": f"{', '.join('#' + i if i != 'A3' else 'All 3' for i in on)} · contracts ${a.get('max_price', 0):g} or less · "
+                   f"up to {a.get('trades_per_day')} a day · ${a.get('daily_budget', 0):,} a day (backtest #{n})"}]
+    vf.write_text(json.dumps(vh, indent=2) + "\n")
     run_test(HERE / "strategy.json", HERE / "docs" / "cheap.json")       # the Small account page follows the new rules
     rec["live_since"] = cfg["updated"]
     f.write_text(json.dumps(rec, separators=(",", ":")))
