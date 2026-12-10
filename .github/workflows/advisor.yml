@@ -70,6 +70,12 @@ jobs:
         env:
           DAYBOOK_DIR: daybook
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
+      - name: Score the #2z filters on the day's paper trades (watch only)
+        continue-on-error: true
+        run: python z2.py
+        env:
+          DAYBOOK_DIR: daybook
+          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
       - name: Archive the day's option prices
         continue-on-error: true
         run: python archive.py
@@ -79,7 +85,7 @@ jobs:
         run: |
           git config user.name "advisor-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/advisor.json docs/explore.json docs/tracking.json docs/cheap.json docs/ledger.json docs/bars docs/cbars archive
+          git add docs/advisor.json docs/explore.json docs/tracking.json docs/cheap.json docs/ledger.json docs/z2.json docs/bars docs/cbars archive
           git diff --cached --quiet || git commit -q -m "advisor: $(date -u +%FT%TZ)"
           for i in 1 2 3; do
             git pull --rebase --autostash -q -X theirs && git push -q && break      # on a clash keep this run's new results
