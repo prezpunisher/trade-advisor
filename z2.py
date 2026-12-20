@@ -39,7 +39,7 @@ def facts(ticker, day):
     """(opening range as a share of ATR, news score, articles behind it) as known before the 8:45 entry."""
     bars = f"/v2/aggs/ticker/{ticker}/range/1"
     q = {"adjusted": "true", "sort": "asc", "limit": 50000}
-    d = H.frame(fetched(f"{bars}/day/{day - timedelta(days=45)}/{day - timedelta(days=1)}", q), "America/New_York")
+    d = H.daily_frame(fetched(f"{bars}/day/{day - timedelta(days=45)}/{day - timedelta(days=1)}", q))
     if len(d) < 15:
         raise RuntimeError(f"only {len(d)} daily candles for {ticker}")
     prior, d = d.index[-1].date(), d.iloc[-15:]

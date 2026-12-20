@@ -127,6 +127,15 @@ def frame(results, tz):
                          "Volume": d["v"].values}, index=pd.DatetimeIndex(idx))
 
 
+def daily_frame(results):
+    """Daily candles indexed by trading date. Massive stamps a daily bar on its date in UTC: 04:00/05:00 UTC until
+    Dec 4, 2026, 02:00 UTC from Dec 7 on. Read in New York time, the newer stamps fall on the evening before, which
+    dropped Fridays and put each day's candle on the day before. The UTC date is right under both."""
+    d = frame(results, "UTC")
+    d.index = pd.DatetimeIndex(d.index.tz_localize(None).normalize())
+    return d
+
+
 def candles(t, fetch=True):
     """(5m regular-hours candles in CT as traded, daily split-adjusted, daily as traded) or None."""
     parts, a = [], DATA_FROM
@@ -146,9 +155,7 @@ def candles(t, fetch=True):
         r = get(f"/v2/aggs/ticker/{t}/range/1/day/{DATA_FROM}/{TEST_TO}", {"adjusted": adj, "sort": "asc", "limit": 50000}, fetch)
         if r is None:
             return None
-        d = frame(r["results"], "America/New_York")
-        d.index = pd.DatetimeIndex(d.index.tz_localize(None).normalize())
-        daily.append(d)
+        daily.append(daily_frame(r["results"]))
     return b5, daily[0], daily[1]
 
 
