@@ -15520,17 +15520,56 @@
    "est_ret": -0.0966
   },
   {
-   "plan": "4",
+   "plan": "1",
    "date": "2026-12-21",
-   "ticker": "META",
+   "ticker": "MSFT",
    "dir": "CALLS",
-   "gap": 1.77,
-   "stock": 725.85,
+   "gap": 1.86,
+   "stock": 461.73,
    "symbol": null,
    "option_volume": 0,
    "signal": "8:45",
    "no_data": true,
-   "est_ret": -0.1153
+   "est_ret": -0.1992
+  },
+  {
+   "plan": "1s",
+   "date": "2026-12-21",
+   "ticker": "MSFT",
+   "dir": "CALLS",
+   "gap": 1.86,
+   "stock": 461.73,
+   "symbol": null,
+   "option_volume": 0,
+   "signal": "8:45",
+   "no_data": true,
+   "est_ret": -0.1992
+  },
+  {
+   "plan": "1v",
+   "date": "2026-12-21",
+   "ticker": "MSFT",
+   "dir": "CALLS",
+   "gap": 1.86,
+   "stock": 461.73,
+   "symbol": null,
+   "option_volume": 0,
+   "signal": "8:45",
+   "no_data": true,
+   "est_ret": -0.1992
+  },
+  {
+   "plan": "4",
+   "date": "2026-12-21",
+   "ticker": "MSFT",
+   "dir": "CALLS",
+   "gap": 1.86,
+   "stock": 461.73,
+   "symbol": null,
+   "option_volume": 0,
+   "signal": "8:45",
+   "no_data": true,
+   "est_ret": -0.1992
   },
   {
    "plan": "4",
@@ -15595,7 +15634,7 @@
    "option_volume": 0,
    "signal": "8:45",
    "no_data": true,
-   "est_ret": -0.2018
+   "est_ret": -0.2015
   },
   {
    "plan": "4",
@@ -15696,7 +15735,8 @@
   "2026-12-16": "booked",
   "2026-12-17": "booked",
   "2026-12-18": "booked",
-  "2026-12-21": "retry"
+  "2026-12-21": "retry",
+  "2026-12-22": "booked"
  },
  "plans": [
   {
@@ -15870,7 +15910,7 @@
    "avg": -66.6,
    "total": -1665,
    "est_avg": -41.5,
-   "missing": 6,
+   "missing": 7,
    "best": {
     "ticker": "AMD",
     "date": "2026-11-09",
@@ -15954,7 +15994,7 @@
    "avg": -57.1,
    "total": -1426,
    "est_avg": -22.5,
-   "missing": 6,
+   "missing": 7,
    "best": {
     "ticker": "AMD",
     "date": "2026-11-09",
@@ -16017,7 +16057,7 @@
    "avg": 103.0,
    "total": 1134,
    "est_avg": 133.9,
-   "missing": 6,
+   "missing": 7,
    "best": {
     "ticker": "ORCL",
     "date": "2026-11-11",
@@ -16095,7 +16135,7 @@
    }
   }
  },
- "updated": "2026-12-22T03:23+00:00",
+ "updated": "2026-12-23T02:29+00:00",
  "plan_ids": [
   "1",
   "2",
