@@ -105,6 +105,28 @@ def archived(day, t, call, spot, sym):
     return pick, pd.DataFrame({"Open": b["o"], "High": b["h"], "Low": b["l"], "Close": b["c"], "Volume": b["v"]}, index=idx)
 
 
+def massive(day, t, call, spot, sym):
+    """Last resort when Yahoo and the archive have no prices: Massive's 1-minute history, picked the way the
+    backtest (history.py) picks: the signal's contract if it traded that day, else the nearest weekly strike that
+    did. (None, None) without a Massive key or a contract that traded."""
+    import os
+    import history as H
+    import scanner as S
+    if not (os.environ.get("MASSIVE_API_KEY") or H.KEY_FILE.exists()):
+        return None, None
+    try:
+        if sym:
+            b = H.option_bars(sym, day)
+            if b is not None and not b.empty:
+                return sym, b
+        exp = day + timedelta(days=S.weekly_dte(day))
+        got = H.priced({"ticker": t, "day": day, "call": call, "spot": spot, "exp": exp}, {(t, exp): (spot, spot)})
+        return got if got and got[1] is not None else (None, None)
+    except Exception as e:                                   # tried again on the next run (RETRY_DAYS)
+        print("massive fallback failed:", t, day, type(e).__name__, e, file=sys.stderr)
+        return None, None
+
+
 def add_missing_plans(rows):
     """A plan added later is scored on the trades already booked for the same entry, from the saved prices."""
     have = {(r["plan"], r["date"], r["ticker"], r["dir"]) for r in rows}
@@ -238,6 +260,8 @@ def day_trades(day, data, spy, vixc, only=None):
                     bars = None
             if bars is None:                        # Yahoo dropped it: use the archived near-the-money prices
                 sym, bars = archived(day, t, call, spot, sym)
+                if bars is None:                    # nothing archived either: Massive's history
+                    sym, bars = massive(day, t, call, spot, sym)
                 if bars is not None:
                     save_bars(day, sym, bars)
             est_path = X.path(call, spot, max(float(c["rv"]) * 1.1, 0.25), S.weekly_dte(day), at,

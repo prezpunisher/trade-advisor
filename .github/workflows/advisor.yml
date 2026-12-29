@@ -47,20 +47,28 @@ jobs:
         run: python explore.py
         env:
           DAYBOOK_DIR: daybook
-      - name: Track the plans on real prices
-        continue-on-error: true
-        run: python tracker.py
-        env:
-          DAYBOOK_DIR: daybook
       - name: Restore saved Massive downloads
         uses: actions/cache@v4
         with:
           path: massive_cache
           key: massive-${{ github.run_id }}
           restore-keys: massive-
+      - name: Track the plans on real prices
+        continue-on-error: true
+        run: python tracker.py
+        env:
+          DAYBOOK_DIR: daybook
+          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}      # prices Yahoo no longer has
       - name: Paper-track the small account and run its backtest forward (same days)
         continue-on-error: true
         run: python cheap_test.py track forward
+        env:
+          DAYBOOK_DIR: daybook
+          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
+      - name: Carry the 2-year backtest on to today (same plans, real Massive prices)
+        continue-on-error: true
+        timeout-minutes: 90
+        run: python history.py fetch
         env:
           DAYBOOK_DIR: daybook
           MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
@@ -85,7 +93,7 @@ jobs:
         run: |
           git config user.name "advisor-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/advisor.json docs/explore.json docs/tracking.json docs/cheap.json docs/ledger.json docs/z2.json docs/bars docs/cbars archive
+          git add docs/advisor.json docs/explore.json docs/history.json docs/hbars docs/tracking.json docs/cheap.json docs/ledger.json docs/z2.json docs/bars docs/cbars archive
           git diff --cached --quiet || git commit -q -m "advisor: $(date -u +%FT%TZ)"
           for i in 1 2 3; do
             git pull --rebase --autostash -q -X theirs && git push -q && break      # on a clash keep this run's new results

@@ -195,7 +195,7 @@ def path(call, spot, vol, dte, t0, bars):
     import scanner as S
     years = lambda ts: max(dte - (ts - t0).total_seconds() / 86400, 1e-4) / 365
     buy = S.bs_price(spot, spot, years(t0), vol, call)
-    if buy <= 0.05:
+    if buy <= 0.05 or bars.empty:                     # no 5m bars after the signal (a half day's close): no estimate
         return None
     r, g, mins = [], [], []
     for ts, b in bars.iterrows():

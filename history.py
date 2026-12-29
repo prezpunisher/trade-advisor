@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import time
+from zoneinfo import ZoneInfo
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -371,7 +372,10 @@ def build(sigs, rng):
 
 
 def publish(msg):
-    """Commits only the history files and asks the Advisor workflow to redeploy the page."""
+    """Commits only the history files and asks the Advisor workflow to redeploy the page. In the Advisor workflow
+    the workflow's own Save step commits and deploys instead."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        return
     git = lambda *a: subprocess.run(["git", *a], cwd=A.HERE, capture_output=True, text=True)
     git("add", "docs/history.json", "docs/hbars")
     if git("diff", "--cached", "--quiet").returncode == 0:
@@ -388,9 +392,23 @@ def log(*a):
     print(datetime.now().strftime("%m-%d %H:%M"), *a, flush=True)
 
 
+def last_finished_day():
+    """The newest trading day whose prices are final (after 3:15 pm CT), weekends stepped back."""
+    now = datetime.now(ZoneInfo("America/Chicago"))
+    d = now.date() if now.strftime("%H:%M") >= "15:15" else now.date() - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
 def main():
+    global TEST_TO
     mode = sys.argv[1] if len(sys.argv) > 1 else "build"
     fetch = mode == "fetch"
+    # Run as a script, the replay carries on to the newest finished day, so this page, Daybook's calendar and the
+    # bot's backtest all run through the same dates. Other scripts that import this file keep the frozen
+    # 2-year end above (cheap_test.py starts its forward run the day after it).
+    TEST_TO = last_finished_day()
     if fetch:
         api_key()
     data = load_all(fetch)
