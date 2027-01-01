@@ -54,6 +54,13 @@ PLANS = [
     {"id": "2v", "setup": "Gap and go", "filters": {"Daily trend": "With daily trend", "SPY": "SPY moving with it",
                                                      "VIX": ["VIX under 16", "VIX 16–22"]},
      "note": "VIX 22 or under", "exit": {"target": None, "stop": 0.30, "cut": "14:50", "lock": None}},
+    # added 2026-12-31 at your request: #2v, but a put only when SPY closed under its 50-day average the day before
+    # (2 years of real prices: #2v's puts lost in rising markets, e.g. the 10-loss streak of May 13-28, 2026)
+    {"id": "2m", "setup": "Gap and go", "filters": {"Daily trend": "With daily trend", "SPY": "SPY moving with it",
+                                                     "VIX": ["VIX under 16", "VIX 16–22"]},
+     "put_filters": {"SPY 50-day": "SPY under its 50-day average"},
+     "note": "VIX 22 or under · puts only with SPY under its 50-day average",
+     "exit": {"target": None, "stop": 0.30, "cut": "14:50", "lock": None}},
     # added 2026-11-15 from the 2-year search (#2 there, estimated +24%): checked here on real prices
     {"id": "5", "setup": "Gap and go", "filters": {"15m EMA50": "Wrong side of 15m EMA50", "SPY": "SPY moving against"},
      "exit": {"target": None, "stop": 0.30, "cut": "14:50", "lock": None}},
@@ -66,8 +73,10 @@ FIRST_PLANS = ["1", "2", "3", "2b"]       # plans booked before the book remembe
 
 
 def matches(p, setup, tags, at=None):
-    """A filter is one label, or a list of labels any of which will do. "from" = no entries before that time."""
-    return (p["setup"] == setup and all(tags.get(g) in (l if isinstance(l, list) else [l]) for g, l in p["filters"].items())
+    """A filter is one label, or a list of labels any of which will do. "put_filters" apply to puts only (a put
+    without the tag is skipped). "from" = no entries before that time."""
+    ok = lambda fs: all(tags.get(g) in (l if isinstance(l, list) else [l]) for g, l in fs.items())
+    return (p["setup"] == setup and ok(p["filters"]) and (tags.get("Direction") != "Puts" or ok(p.get("put_filters", {})))
             and (at is None or at.strftime("%H:%M") >= p.get("from", "00:00")))
 
 
@@ -133,7 +142,8 @@ def add_missing_plans(rows):
     for p in PLANS:
         for r in [r for r in rows if "ret" in r]:
             other = next(q for q in PLANS if q["id"] == r["plan"])
-            if other["setup"] != p["setup"] or other["filters"] != p["filters"] or (p["id"], r["date"], r["ticker"], r["dir"]) in have:
+            if (other["setup"] != p["setup"] or other["filters"] != p["filters"]
+                    or other.get("put_filters") != p.get("put_filters") or (p["id"], r["date"], r["ticker"], r["dir"]) in have):
                 continue
             bars = bars_from_file(r["date"], r["symbol"])
             if bars is None:
@@ -210,12 +220,24 @@ def backfill_bars(rows):
             save_bars(d, r["symbol"], h)
 
 
+def spy_50day():
+    """explore.spy_50day on SPY's daily closes as traded (not dividend-adjusted, the same closes as history.py's
+    Massive candles), or None when Yahoo fails (then #2m takes no puts that run)."""
+    try:
+        import yfinance as yf
+        d = yf.Ticker("SPY").history(period="1y", interval="1d", auto_adjust=False).dropna()
+        return X.spy_50day(d["Close"]) if len(d) > 50 else None
+    except Exception as e:
+        print("SPY daily candles failed:", type(e).__name__, e, file=sys.stderr)
+        return None
+
+
 def X_hm(ts):
     return ts.strftime("%-I:%M")
 
 
-def day_trades(day, data, spy, vixc, only=None):
-    """Every tracked plan's trades on `day`, scored on real option prices."""
+def day_trades(day, data, spy, vixc, only=None, spy50=None):
+    """Every tracked plan's trades on `day`, scored on real option prices. spy50 = explore.spy_50day(SPY closes)."""
     import scanner as S
     import strategy_15m as M
     b5, daily = data
@@ -242,6 +264,7 @@ def day_trades(day, data, spy, vixc, only=None):
             done15 = x15[x15.index + timedelta(minutes=15) <= at]
             sp = spy.loc[prev_bar] if spy is not None and prev_bar in spy.index else None
             tags = X.tags(call, row, done15.iloc[-1] if len(done15) else None, c, sp, gap, v, at)
+            tags["SPY 50-day"] = spy50(day) if spy50 else None
             plans = [p for p in PLANS if matches(p, setup, tags, at) and (only is None or p["id"] in only)]
             if not plans:
                 continue
@@ -363,14 +386,15 @@ def main():
         vix = M.candles(["^VIX"], "1y", "1d").get("^VIX")
         vixc = {d.date(): float(v) for d, v in vix["Close"].items()} if vix is not None else {}
         spy = X.day_frame(b5["SPY"]) if "SPY" in b5 else None
+        spy50 = spy_50day()
         for d in todo:
             if not any((df.index.date == d).any() for df in b5.values()):
                 continue                                         # market closed
-            rows = [r for r in day_trades(d, (b5, daily), spy, vixc) if r["ticker"] not in skip]
+            rows = [r for r in day_trades(d, (b5, daily), spy, vixc, spy50=spy50) if r["ticker"] not in skip]
             book["rows"] = [r for r in book["rows"] if r["date"] != d.isoformat()] + rows
             book["days"][d.isoformat()] = "retry" if any(r.get("no_data") for r in rows) else "booked"
         for d in earlier if added else []:               # a new plan is booked on the days already booked
-            rows = [r for r in day_trades(date.fromisoformat(d), (b5, daily), spy, vixc, only=set(added))
+            rows = [r for r in day_trades(date.fromisoformat(d), (b5, daily), spy, vixc, only=set(added), spy50=spy50)
                     if r["ticker"] not in skip]
             book["rows"] += rows
     book["plan_ids"] = [p["id"] for p in PLANS]

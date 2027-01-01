@@ -160,6 +160,23 @@ def entries(t, x, x15, day, gap):
     return out
 
 
+def spy_50day(close):
+    """day -> "SPY under its 50-day average" or "SPY over its 50-day average": SPY's last close before that day
+    against the average of the 50 closes up to it (what's known at the open). None with fewer than 50 closes.
+    Kept out of tags() so the plan search above doesn't pick it up; tracker.py and history.py add it."""
+    import bisect
+    c = close.dropna()
+    avg = c.rolling(50).mean()
+    days = [d.date() for d in c.index]
+
+    def at(day):
+        i = bisect.bisect_left(days, day) - 1
+        if i < 49:
+            return None
+        return "SPY under its 50-day average" if c.iloc[i] < avg.iloc[i] else "SPY over its 50-day average"
+    return at
+
+
 def tags(call, row, r15, ctx, spy, gap, vix, at):
     side = 1 if call else -1
     hm = at.strftime("%H:%M")

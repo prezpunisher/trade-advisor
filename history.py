@@ -197,6 +197,7 @@ def signals(data):
     """Every gap-and-go entry since TEST_FROM, with its tags and the tracked plans it belongs to (from stock data only)."""
     import scanner as S
     spy = X.day_frame(data["SPY"][0])
+    spy50 = X.spy_50day(data["SPY"][1]["Close"])
     vix = prior_vix()
     skip = no_trade()
     out = []
@@ -228,6 +229,7 @@ def signals(data):
                 sp = spy.loc[prev_bar] if prev_bar in spy.index else None
                 v = vix.get(day, 19.0)
                 tags = X.tags(call, row, done15.iloc[-1] if len(done15) else None, c, sp, gap, v, at)
+                tags["SPY 50-day"] = spy50(day)
                 plans = [p["id"] for p in T.PLANS if T.matches(p, setup, tags, at)]
                 if not plans:
                     continue
@@ -329,6 +331,7 @@ def plan_stats(rows):
         by_stock = sorted(({"ticker": t, **X.steady([x["date"] for x in v], np.array([x["ret"] for x in v]) * A.TRADE_DOLLARS)}
                            for t, v in tick.items() if len(v) >= MIN_STOCK), key=lambda s: -s["avg"])
         out.append({"id": p["id"], "setup": p["setup"], "filters": p["filters"], "exit": p["exit"], **st,
+                    **({"put_filters": p["put_filters"]} if p.get("put_filters") else {}),
                     "est_avg": round(float(np.mean(est)) * A.TRADE_DOLLARS, 1) if est and len(est) == len(r) else None,
                     "missing": sum(1 for x in rows if x["plan"] == p["id"] and x.get("no_data")),
                     "late_entries": late, "months": months, "note": p.get("note"),
