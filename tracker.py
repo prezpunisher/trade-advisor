@@ -220,6 +220,31 @@ def backfill_bars(rows):
             save_bars(d, r["symbol"], h)
 
 
+def plan_by_id(pid):
+    return next(p for p in PLANS if p["id"] == pid)
+
+
+def base_plan(p):
+    """The plan p only narrows with put_filters (same setup, filters, start time and exit; #2m -> #2v), else None."""
+    if not p.get("put_filters"):
+        return None
+    return next((q for q in PLANS if q["id"] != p["id"] and not q.get("put_filters") and q["setup"] == p["setup"]
+                 and q["filters"] == p["filters"] and q["exit"] == p["exit"] and q.get("from") == p.get("from")), None)
+
+
+def derive_rows(rows, p, base, days, spy50):
+    """p's rows on `days`, copied from base's booked rows: the same trades, minus the puts p's put_filters skip.
+    Re-running old days instead would use today's stock list and candles, and pick up trades base never had."""
+    out = []
+    for r in rows:
+        if r["plan"] != base["id"] or r["date"] not in days:
+            continue
+        tags = {"SPY 50-day": spy50(date.fromisoformat(r["date"]))}
+        if r["dir"] == "CALLS" or all(tags.get(g) in (l if isinstance(l, list) else [l]) for g, l in p["put_filters"].items()):
+            out.append({**r, "plan": p["id"]})
+    return out
+
+
 def spy_50day():
     """explore.spy_50day on SPY's daily closes as traded (not dividend-adjusted, the same closes as history.py's
     Massive candles), or None when Yahoo fails (then #2m takes no puts that run)."""
@@ -380,6 +405,7 @@ def main():
     tickers, skip = X.universe()
     added = [p["id"] for p in PLANS if p["id"] not in book.get("plan_ids", FIRST_PLANS)]
     earlier = sorted(d for d in book["days"] if date.fromisoformat(d) not in todo)
+    waiting = set()
     if todo or (added and earlier):
         b5 = M.candles(tickers + ["SPY"], "60d", "5m")
         daily = M.candles(tickers, "2y", "1d")
@@ -393,11 +419,19 @@ def main():
             rows = [r for r in day_trades(d, (b5, daily), spy, vixc, spy50=spy50) if r["ticker"] not in skip]
             book["rows"] = [r for r in book["rows"] if r["date"] != d.isoformat()] + rows
             book["days"][d.isoformat()] = "retry" if any(r.get("no_data") for r in rows) else "booked"
-        for d in earlier if added else []:               # a new plan is booked on the days already booked
-            rows = [r for r in day_trades(date.fromisoformat(d), (b5, daily), spy, vixc, only=set(added), spy50=spy50)
+        derived = {pid: base_plan(plan_by_id(pid)) for pid in added}
+        derived = {pid: b for pid, b in derived.items() if b is not None and b["id"] not in added}
+        fresh = set(added) - set(derived)
+        for d in earlier if fresh else []:               # a new plan is booked on the days already booked
+            rows = [r for r in day_trades(date.fromisoformat(d), (b5, daily), spy, vixc, only=fresh, spy50=spy50)
                     if r["ticker"] not in skip]
             book["rows"] += rows
-    book["plan_ids"] = [p["id"] for p in PLANS]
+        if spy50 is None:                                # can't tell which puts to keep: try again next run
+            waiting |= set(derived)
+        else:
+            for pid, b in derived.items():                # a narrower copy of a plan: its booked trades, minus puts
+                book["rows"] += derive_rows(book["rows"], plan_by_id(pid), b, set(earlier), spy50)
+    book["plan_ids"] = [p["id"] for p in PLANS if p["id"] not in waiting]
     book["rows"].sort(key=lambda r: (r["date"], r["signal"], r["ticker"], r["plan"]))
     book["plans"] = PLANS
     backfill_bars(book["rows"])

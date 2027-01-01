@@ -47,5 +47,24 @@ class PutFilters(unittest.TestCase):
             self.assertTrue(T.matches(p, "Gap and go", {**self.base, "Direction": d, "SPY 50-day": "SPY over its 50-day average"}))
 
 
+class DerivedRows(unittest.TestCase):
+    def test_2m_narrows_2v(self):
+        self.assertEqual(T.base_plan(T.plan_by_id("2m"))["id"], "2v")
+        self.assertIsNone(T.base_plan(T.plan_by_id("2v")))
+        self.assertIsNone(T.base_plan(T.plan_by_id("2s")))
+
+    def test_copies_base_trades_minus_skipped_puts(self):
+        rows = [{"plan": "2v", "date": "2026-12-04", "ticker": "MSFT", "dir": "PUTS", "ret": 0.3},
+                {"plan": "2v", "date": "2026-12-29", "ticker": "NET", "dir": "PUTS", "ret": -0.2},
+                {"plan": "2v", "date": "2026-12-29", "ticker": "CRWD", "dir": "CALLS", "ret": -0.3},
+                {"plan": "2v", "date": "2027-01-04", "ticker": "IBM", "dir": "CALLS", "ret": 0.1},
+                {"plan": "5", "date": "2026-12-04", "ticker": "KO", "dir": "PUTS", "ret": 0.1}]
+        over = {"2026-12-29"}
+        s50 = lambda d: "SPY over its 50-day average" if d.isoformat() in over else "SPY under its 50-day average"
+        got = T.derive_rows(rows, T.plan_by_id("2m"), T.plan_by_id("2v"), {"2026-12-04", "2026-12-29"}, s50)
+        self.assertEqual([(r["plan"], r["ticker"]) for r in got], [("2m", "MSFT"), ("2m", "CRWD")])
+        self.assertEqual(rows[0]["plan"], "2v")                 # the base plan's rows are left alone
+
+
 if __name__ == "__main__":
     unittest.main()
